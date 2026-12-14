@@ -1,6 +1,9 @@
 #ifdef LOCAL
 #include "my_header.h"
 #else
+//for atcoder and other OJs
+//my library(include AI-generated one) is opend in
+//https://github.com/kakao743/my-library-include-AI-cc
 #define PRAGMA_OPTIMIZE(s) _Pragma(#s)
 PRAGMA_OPTIMIZE(GCC optimize("Ofast"))
 PRAGMA_OPTIMIZE(GCC optimize("unroll-loops")) // ループ
@@ -250,6 +253,7 @@ template<typename... Ts> struct is_ob<ob3<Ts...>> : std::true_type {};
 template<typename... Ts> struct is_ob<ob4<Ts...>> : std::true_type {};
 template<typename... Ts> struct is_ob<ob5<Ts...>> : std::true_type {};
 template<typename... Ts> struct is_ob<ob6<Ts...>> : std::true_type {};
+//by https://web.archive.org/web/20240225021110/https://fplusfplusf.hatenablog.com/entry/2023/11/23/192416
 namespace for_debugging{
     struct subscript_and_location{
         int sub;
@@ -304,7 +308,7 @@ using Real = mp::number<mp::cpp_dec_float<1024>>;
 #define repi(i,n) for(int i=0;i<(int)n;i++)
 #define loop(i,l,r) for(long long i=(long long)l;i<=(long long)r;i++)
 #define loopi(i,l,r) for(int i=(int)l;i<=(int)r;i++)
-#define drep(i,n) for(long long i=(long long)n-1;i>=0;i--)
+#define drep(i,n) for(long long i=(long long)(n)-1;i>=0;i--)
 #define drepi(i,n) for(int i=(int)n-1;i>=0;i--)
 #define dreps(i,n) for(int i=(int)n;i>=1;i--)
 #define dloop(i,l,r) for(long long i=(long long)l;i>=(long long)r;i--)
