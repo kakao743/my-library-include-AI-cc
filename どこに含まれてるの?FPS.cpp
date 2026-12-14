@@ -2118,5 +2118,196 @@ ob2<FPS<mint>, FPS<mint>> sum_of_rationals_1(FPS<mint> A, FPS<mint> wt) {
   G.resize(A.size());
   return {G, F};
 }
+//by https://atcoder.jp/contests/abc276/submissions/36271360
+// a(x)F'(x) + b(x)F(x) = 0 の形の微分方程式を解く
+// [x^0]a=1 を仮定、[x^0]F=1 となる解を求める
+// a, b が sparse であるとして、O(NK) 時間
+template <typename mint>
+vector<mint> sparse_FODE(const vector<mint>& a, const vector<mint>& b) {
+  const int N = a.size();
+  assert(b.size() == N);
+  assert(a[0] == mint(1));
+  using P = pair<int, mint>;
+
+  vector<P> dat_a, dat_b;
+  for(int i=1;i<N;i++) if (a[i] != mint(0)) dat_a.emplace_back(pair(i,a[i]));
+  for(int i=0;i<N;i++) if (b[i] != mint(0)) dat_b.emplace_back(pair(i,b[i]));
+
+  vector<mint> f(N);
+  vector<mint> df(N - 1);
+  f[0] = mint(1);
+  for(int n=0;n<N-1;n++) {
+    mint v = 0;
+    for (auto&& [i, ai]: dat_a) {
+      if (i > n) break;
+      v += ai * df[n - i];
+    }
+    for (auto&& [i, bi]: dat_b) {
+      if (i > n) break;
+      v += bi * f[n - i];
+    }
+    df[n] = -v;
+    f[n + 1] = df[n] * mint(n+1).inv();
+  }
+  return f;
+}
+
+// f^ng^m
+template <typename mint>
+vector<mint> sparse_pow_product(vector<mint>& f, vector<mint>& g, mint n, mint m,int N) {
+  assert(f[0] == mint(1));
+  using P = pair<int, mint>;
+  vector<P> dat_f, dat_g;
+  for(int i=0;i<f.size();i++) if (f[i] != mint(0)) dat_f.emplace_back(pair(i,f[i]));
+  for(int i=0;i<g.size();i++) if (g[i] != mint(0)) dat_g.emplace_back(pair(i,g[i]));
+  vector<mint> a(N), b(N);
+  for (auto&& [i, x]: dat_f) {
+    for (auto&& [j, y]: dat_g) {
+      if (i + j >= N + 1) continue;
+      mint xy = x * y;
+      if (i + j < N) a[i + j] += xy;
+      if (0 < i + j && i + j <= N) {
+        b[i + j - 1] -= xy * (n * mint(i) + m * mint(j));
+      }
+    }
+  }
+  return sparse_FODE(a, b);
+}
+template<class mint> 
+struct RelaxedConvolution_naieve{
+  vector<mint> f,g,h;
+  //[lf,rf)*[lg,rg)
+  void calc(int lf,int rf,int lg,int rg){
+    vector<mint> x(f.begin()+lf,f.begin()+rf),y(g.begin()+lg,g.begin()+rg);
+    x=convolution(x,y);
+    if(h.size()<lf+lg+x.size())h.resize(lf+lg+x.size());
+    for(int i=0;i<x.size();i++)h[lf+lg+i]+=x[i];
+  }
+  mint query(mint x,mint y){
+    f.emplace_back(x);g.emplace_back(y);
+    int n=f.size();
+    for(int p=1;;p<<=1){
+      calc(n-p,n,p-1,2*p-1);//半開区間、[n-1,n)*[0,1)、[n-2,n)*[1,3)、[n-4,n)*[3,7)...
+      if(n-p==p-1)break;
+      calc(p-1,2*p-1,n-p,n);
+      if(!(p&n))break;
+    }
+    return h[n-1];
+  }
+};
+template<class mint> 
+struct RelaxedConvolution{
+  vector<mint> f,g,h;
+  vector<vector<mint>> F,G;//F[i]= 2^i=pとしてNTT(f[p,p-1))を前処理、Gも同様
+  //高速化をした実装
+  void calc(int n,int p,int ctz,bool same){
+    vector<mint> a(2*p),b(2*p);
+    for(int i=0;i<p;i++)a[i]=f[n-p+i],b[i]=g[n-p+i];
+    NTT::ntt(a);NTT::ntt(b);
+    //ctz=log p
+    if(same){
+      if(F.size()<=ctz){
+        F.resize(ctz+1);G.resize(ctz+1);
+        F[ctz]=a,G[ctz]=b;
+      }
+      for(int i=0;i<2*p;i++)a[i]*=b[i];
+    }else {
+      for(int i=0;i<2*p;i++)a[i]=a[i]*G[ctz][i]+b[i]*F[ctz][i];
+    }
+    NTT::intt(a);//ちゃんと正規化してるんすよね INTT(A*F+B*G)になる、まとめられる
+    if(h.size()<n+2*p-2)h.resize(n+2*p-2);
+    for(int i=0;i<2*p-1;i++)h[n-1+i]+=a[i];
+    return;
+  }
+  mint query(mint x,mint y){
+    f.emplace_back(x);g.emplace_back(y);
+    int n=f.size();
+    /*for(int p=1;;p<<=1){
+      calc(n-p,n,p-1,2*p-1);//半開区間、[n-1,n)*[0,1)、[n-2,n)*[1,3)、[n-4,n)*[3,7)...
+      if(n-p==p-1)break;
+      calc(p-1,2*p-1,n-p,n);
+      if(!(p&n))break;
+    }*/
+    int b=0;
+    for(int p=1;;p<<=1,b++){
+      if(p<=32){
+        if(h.size()<n+2*p-2)h.resize(n+2*p-2);
+        for(int i=0;i<p;i++)for(int j=0;j<p;j++){
+          h[n-1+i+j]+=f[n-p+i]*g[p-1+j];
+          if(n-p!=p-1)h[n-1+i+j]+=f[p-1+i]*g[n-p+j];
+        }
+        if(n-p==p-1)break;
+        if(!(p&n))break;
+        continue;
+      }
+      calc(n,p,b,(n-p==p-1));
+      if(n-p==p-1)break;
+      if(!(p&n))break;
+    }
+    return h[n-1];
+  }
+};
+//https://hotman78.hatenablog.com/entry/2023/01/04/173507
+template<typename mint>
+struct online_exp{
+  //g=exp fを求めたい
+  mint preg;
+  int n=0;
+  RelaxedConvolution<mint> rc;
+  mint operator()(mint a){
+    if(n==0){
+      assert(a==0);
+      preg=1;
+    }else {
+      preg=rc.query(preg,a*n)/n;
+    }
+    n++;
+    return preg;
+  }
+};
+template<typename mint>
+struct online_inv{
+  //sum f[i]*f[n-i]= (n==0?1:0)なので
+  //n>=1で、fからf[0]を引いたものをuとすると、uとgのonline multiple+ f[0]*g[n]=0になるはずだから
+  //-online multipleの結果/f[0]とすればg[n]が求まる
+  mint f0,preg;
+  RelaxedConvolution<mint> rc;
+  int n=0;
+  mint operator()(mint a){
+    if(n==0){
+      assert(a!=0);
+      f0=a;
+      preg=mint(1)/a;
+    }else {
+      mint c=rc.query(a,preg);
+      preg=(-c)/f0;
+    }
+    n++;
+    return preg;
+  }
+};
+template<class mint>
+struct online_log{
+  //g=log fならfg'=f'
+  //係数比較をするとn*f[n]=sum i=0 to n-1(f[i]*(n-i)*g[n-i])
+  //なのでn*f[0]*g[n]=nf[n]-sum i=1 to n-1(f[i]*(n-i)*g[n-i])
+  //i*g[i]の列をng(newg)とするとn*f[0]*g[n]=n*f[n]-sum i=1 to n-1(f[i]*ng[n-i])
+  //(f-f[0])/xをnfとするとn*f[0]*g[n]=n*f[n]-sum i=0 to n-2 nf[i]*ng[n-1-i] ng[0]=0なので問題ない
+  mint f0,preg;
+  RelaxedConvolution<mint> rc;
+  int n=0;
+  mint operator()(mint a){
+    if(n==0){
+      assert(a==1);
+      f0=a;
+      preg=0;
+    }else {
+      mint c=rc.query(a,preg*(n-1));
+      preg=(a*n-c)/(f0*n);
+    }
+    n++;
+    return preg;
+  }
+};
 //no composition halfgcd (f^k mod g) (x^k mod f) (f^k mod (1-x^n))(Π(1-x^a_i)^-1)
 using mint=Fp<moda>;
